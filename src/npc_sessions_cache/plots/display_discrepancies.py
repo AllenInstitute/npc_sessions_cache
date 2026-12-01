@@ -61,6 +61,10 @@ MAX_LISTED = 200
 EXPECTED_LATENCY = 0.02755
 """s: display - vsync falling edge (`npc_stim.display_times.CONSTANT_MONITOR_LAG`, incl. 8 ms to
 the monitor's center). v0.0.303 photodiode task blocks: block medians 27.3-29.4 ms"""
+MONITOR_CENTER_REFRESH_TIME = 0.008
+"""s: display times are this long after the photodiode edge (as `npc_stim.display_times`)"""
+ANALOG_CHANNEL_WINDOW_SEC = 2.0
+"""s of NI-DAQ data used to find the analog photodiode channel (correlation with the TTL line)"""
 LATE_VSYNC_PULSE = 1.5
 """refreshes: frame-signal pulse above which an unmeasured frame's falling edge may be a refresh
 or more late. Measured box-1 frames one refresh late on the vsync (172 sessions, hub
@@ -276,7 +280,23 @@ def classify_display_frames(
     return stats, arrays
 
 
-def discrepancy_figure(stats: dict[str, Any], a: dict[str, Any], title: str) -> plt.Figure:
+def zoom_frame(stats: dict[str, Any], a: dict[str, Any]) -> dict[str, Any] | None:
+    """The frame shown in the zoom panel: the worst at-risk frame (onset/offset first), else an
+    onset/offset frame that isn't 'agrees', else any listed frame, else a late flip() return."""
+    worst = next((f for f in stats["frames"] if RISK.get(f["class"]) != "none"), None) or next(
+        (f for f in stats["frames"] if f["event"]), None) or next(
+        (f for f in stats["frames"]), None)
+    if worst is None:
+        idx = np.flatnonzero(a["cls"] == LATE_RETURN)
+        worst = {"frame": int(idx[0]), "class": LATE_RETURN, "event": None} if len(idx) else None
+    return worst
+
+
+def discrepancy_figure(
+    stats: dict[str, Any], a: dict[str, Any], title: str, diode: dict[str, Any] | None = None
+) -> plt.Figure:
+    """`diode` (optional, for the zoom panel): 'rising'/'falling' TTL photodiode edges (s on
+    sync) and/or 'analog_t'/'analog_y' (NI-DAQ analog photodiode around the zoomed frame)."""
     cls, r, is_event = a["cls"], a["r"], a["is_event"]
     R_ms = 1e3 * a["R"]
     t_min = (a["vsync"] - a["vsync"][0]) / 60
@@ -368,14 +388,9 @@ def discrepancy_figure(stats: dict[str, Any], a: dict[str, Any], title: str) -> 
     ax_d.set_title(f"display latency drift: {stats['latency_drift_ms']:.1f} ms (review if >= {R_ms / 2:.1f})", fontsize=7)
 
     # 5. zoom on the worst frame (onset/offset first): the three records around it
-    worst = next((f for f in stats["frames"] if RISK.get(f["class"]) != "none"), None) or next(
-        (f for f in stats["frames"] if f["event"]), None) or next(
-        (f for f in stats["frames"]), None)
-    if worst is None:
-        idx = np.flatnonzero(cls == LATE_RETURN)
-        worst = {"frame": int(idx[0]), "class": LATE_RETURN, "event": None} if len(idx) else None
+    worst = zoom_frame(stats, a)
     if worst is not None:
-        _zoom(ax_z, a, worst)
+        _zoom(ax_z, a, worst, diode=diode)
     else:
         ax_z.axis("off")
         ax_z.text(0.5, 0.5, "no discrepancies", ha="center", va="center", transform=ax_z.transAxes)
@@ -409,19 +424,31 @@ def discrepancy_figure(stats: dict[str, Any], a: dict[str, Any], title: str) -> 
     return fig
 
 
-def _zoom(ax: plt.Axes, a: dict[str, Any], f: dict[str, Any], n: int = 4) -> None:
-    """Frame signal (rising -> falling edge), display times and stim-file frame times around
-    frame f["frame"], in ms relative to its vsync falling edge. Stim-file times: cumsum of
-    frameIntervals, anchored at the vsync of the first frame shown."""
+def _zoom(
+    ax: plt.Axes, a: dict[str, Any], f: dict[str, Any], n: int = 4, diode: dict[str, Any] | None = None
+) -> None:
+    """Around frame f["frame"], in ms relative to its vsync falling edge (refresh grid):
+
+    - frame signal: rising -> falling edge of each frame
+    - photodiode (if given): TTL line state and the NI-DAQ analog trace (min-max scaled in the
+      window)
+    - display times
+    - stim file: cumsum of frameIntervals, anchored at the vsync of the first frame shown
+
+    Display times and the photodiode are shifted back by the local latency (display - vsync), so
+    a frame that agrees with its vsync lines up with the vsync falling edge. (Display times are
+    `MONITOR_CENTER_REFRESH_TIME` = 8 ms after the photodiode edge, which sits at the top of the
+    screen: the photodiode is shifted by the latency - 8 ms.)"""
     j = f["frame"]
     v, pulse, d = a["vsync"], a["pulse"], a["display"]
     lo, hi = max(j - n, 0), min(j + n + 1, len(v))
     t0 = v[j]
     lat = float(np.median(a["lat_local"][lo:hi]))
     fi = a.get("frame_intervals")
+    x0, x1 = 1e3 * (v[lo] - pulse[lo] - t0) - 10, 1e3 * (max(v[hi - 1], d[hi - 1] - lat) - t0) + 10
     for i in range(lo, hi):
         c = COLORS.get(a["cls"][i], "0.5")
-        ax.plot([1e3 * (v[i] - pulse[i] - t0)] * 2 + [1e3 * (v[i] - t0)] * 2, [2.0, 2.35, 2.35, 2.0], color="k", lw=0.8)
+        ax.plot([1e3 * (v[i] - pulse[i] - t0)] * 2 + [1e3 * (v[i] - t0)] * 2, [3.0, 3.35, 3.35, 3.0], color="k", lw=0.8)
         ax.plot(1e3 * (d[i] - lat - t0), 1, "|", ms=14, mew=2, color=c if a["cls"][i] != AGREES else "k")
         ax.text(1e3 * (d[i] - lat - t0), 0.72, str(i - j) if i != j else str(j), ha="center", fontsize=6,
                 color="tab:red" if i == j else "k")
@@ -433,14 +460,86 @@ def _zoom(ax: plt.Axes, a: dict[str, Any], f: dict[str, Any], n: int = 4) -> Non
         st = v[lo] + np.concatenate([[0], np.cumsum(fi[lo : hi - 1])])
         for k, i in enumerate(range(lo, hi)):
             ax.plot(1e3 * (st[k] - t0), 0, "|", ms=14, mew=2, color="tab:olive" if a["cls"][i] == STIM_FILE_ONLY else "0.4")
-    for k in range(-n - 2, n + 4):
+    diode_shift = lat - MONITOR_CENTER_REFRESH_TIME
+    yticks, ylabels = [0, 1, 3.17], ["stim file\n(flip() times)", "display\n- latency", "frame signal\n(vsync)"]
+    if diode:
+        to_ms = lambda t: 1e3 * (np.asarray(t, float) - diode_shift - t0)  # noqa: E731
+        lo_t, hi_t = t0 + x0 / 1e3 + diode_shift, t0 + x1 / 1e3 + diode_shift
+        if "rising" in diode and "falling" in diode:
+            r_e = np.asarray(diode["rising"], float)
+            f_e = np.asarray(diode["falling"], float)
+            e = np.concatenate([r_e[(r_e > lo_t) & (r_e < hi_t)], f_e[(f_e > lo_t) & (f_e < hi_t)]])
+            up = np.concatenate([np.ones(((r_e > lo_t) & (r_e < hi_t)).sum(), bool), np.zeros(((f_e > lo_t) & (f_e < hi_t)).sum(), bool)])
+            o = np.argsort(e)
+            e, up = e[o], up[o]
+            if len(e):
+                state0 = not up[0]
+                xs = np.concatenate([[x0], np.repeat(to_ms(e), 2), [x1]])
+                ys = np.concatenate([[state0], np.repeat(np.concatenate([[state0], up]), 2)[1:-1], [up[-1]]]).astype(float)
+                ax.plot(xs, 1.85 + 0.35 * ys, color="tab:blue", lw=0.8, label="TTL")
+        if diode.get("analog_t") is not None:
+            ta, ya = np.asarray(diode["analog_t"], float), np.asarray(diode["analog_y"], float)
+            sel = (ta > lo_t) & (ta < hi_t)
+            if sel.sum() > 1:
+                y = ya[sel]
+                y = (y - y.min()) / max(np.ptp(y), 1e-9)
+                ax.plot(to_ms(ta[sel]), 1.8 + 0.45 * y, color="tab:green", lw=0.7, label="analog")
+        yticks.insert(2, 2.05)
+        ylabels.insert(2, f"photodiode\n(- {1e3 * diode_shift:.1f} ms)")
+        ax.legend(fontsize=6, loc="lower right", ncol=2)
+    for k in range(-n - 3, n + 6):
         ax.axvline(k * 1e3 * a["R"], color="0.9", lw=0.5, zorder=-2)
-    ax.set_yticks([0, 1, 2.17], ["stim file\n(flip() times)", "display\n- latency", "frame signal\n(vsync)"], fontsize=7)
-    ax.set_ylim(-0.6, 2.7)
+    ax.set_yticks(yticks, ylabels, fontsize=7)
+    ax.set_ylim(-0.6, 3.6)
+    ax.set_xlim(x0, x1)
     ax.set_xlabel(f"ms from frame {j}'s vsync falling edge (grid: refreshes)")
     ev = f" ({f['event']})" if f.get("event") else ""
     ax.set_title(f"frame {j}{ev}: {f['class']}\n(numbers: frames relative to it; triangle: onset/offset; green dot: measured by photodiode)", fontsize=7,
                  color=COLORS.get(f["class"], "k"))
+
+
+def get_analog_diode_trace(
+    session: Any, t_start: float, t_stop: float, rising: npt.ArrayLike, falling: npt.ArrayLike  # noqa: ANN401
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] | None:
+    """(sync times, samples) of the NI-DAQ analog photodiode between t_start and t_stop, or None
+    (no ephys, no valid NI-DAQ timing, or no channel that follows the TTL photodiode line in a
+    window of `ANALOG_CHANNEL_WINDOW_SEC` around it: before 2025-01 the photodiode wasn't
+    recorded on the NI-DAQ). The channel is chosen as in `npc_sessions.timing`."""
+    import npc_ephys
+    import npc_session
+    from npc_sessions import timing
+
+    if not getattr(session, "is_ephys", False):
+        return None
+    nidaq = next(
+        (t for t in session.ephys_timing_data if npc_session.extract_probe_letter(t.device.name) is None),
+        None,
+    )
+    if nidaq is None or not np.isfinite(nidaq.sampling_rate):
+        return None
+    data = npc_ephys.get_pxi_nidaq_data(*session.ephys_recording_dirs, device_name=nidaq.device.name)
+    mid = (t_start + t_stop) / 2
+    a = min(t_start, mid - ANALOG_CHANNEL_WINDOW_SEC / 2)
+    z = max(t_stop, mid + ANALOG_CHANNEL_WINDOW_SEC / 2)
+
+    def index(t: float) -> int:
+        k = (t - nidaq.start_time) * nidaq.sampling_rate
+        for _ in range(3):  # sample drops: correct with the forward map
+            k -= (float(nidaq.to_sync_time(k)) - t) * nidaq.sampling_rate
+        return int(np.clip(round(k), 0, data.shape[0]))
+
+    k0, k1 = index(a), index(z)
+    if k1 - k0 < 2:
+        return None
+    x = np.asarray(data[k0:k1])
+    t = np.asarray(nidaq.to_sync_time(np.arange(k0, k1)), dtype=float)
+    channel = timing.select_analog_diode_channel(
+        timing.analog_diode_channel_correlations(t, x, rising, falling)
+    )
+    if channel is None:
+        return None
+    sel = (t >= t_start) & (t <= t_stop)
+    return t[sel], x[sel, channel].astype(float)
 
 
 def plot_task_display_discrepancies(
@@ -482,7 +581,23 @@ def plot_task_display_discrepancies(
         )
         if block.source != "photodiode" and stats["verdict"] != "failed":
             stats["verdict"] = "not_applicable"
-        out.append(discrepancy_figure(stats, a, f"{session.id} {stem} (display times: {block.source})"))
+        diode: dict[str, Any] = {
+            "rising": session.sync_data.get_rising_edges("stim_photodiode", units="seconds"),
+            "falling": session.sync_data.get_falling_edges("stim_photodiode", units="seconds"),
+        }
+        if (zf := zoom_frame(stats, a)) is not None:
+            j = zf["frame"]
+            window = (block.vsync_times[max(j - 6, 0)], block.vsync_times[min(j + 6, len(block.vsync_times) - 1)] + 0.05)
+            try:
+                analog = get_analog_diode_trace(session, *window, diode["rising"], diode["falling"])
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(f"{session.id}: analog photodiode not read: {exc!r}")
+                analog = None
+            if analog is not None:
+                diode["analog_t"], diode["analog_y"] = analog
+            stats["zoom_frame"] = j
+            stats["zoom_analog_photodiode"] = analog is not None
+        out.append(discrepancy_figure(stats, a, f"{session.id} {stem} (display times: {block.source})", diode=diode))
         stats_all[stem] = {"display_time_source": block.source} | stats
     out.append({"session_id": str(session.id), "blocks": stats_all})
     return tuple(out)

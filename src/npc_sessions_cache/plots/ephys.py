@@ -372,7 +372,7 @@ def _plot_ephys_noise(
         samples = np.arange(s0, s1)
         data = ts.data[samples, :] * ts.conversion * 1000  # microvolts
         return data
-    
+
     data = get_ts_data(timeseries, interval)
     if surface_timeseries is not None:
         surface_data = get_ts_data(surface_timeseries, interval)
@@ -900,10 +900,10 @@ def _plot_structure_areas_ccb(
         if area in STRUCTURE_TREE["acronym"].values:
             color = STRUCTURE_TREE[STRUCTURE_TREE["acronym"] == area][
                             "color_hex_triplet"
-                        ].values[0]        
+                        ].values[0]
         else:
             continue
-            
+
         if y_min > 6000:
             continue
         ax.axhspan(y_min, y_max, xmin = 0.75 , xmax=1, color=f"#{color}", alpha=1)
@@ -1021,7 +1021,7 @@ def _plot_ephys_noise_with_unit_density_areas(
         / f"{session.info.subject}"
         / f"{probe[-1]}{session.info.experiment_day}_corr_full.pickle"
     )
-    
+
     ccfAreas_path = (
         upath.UPath(
             "s3://aind-scratch-data/arjun.sridhar/tissuecyte_cloud_processed/slice_images"
@@ -1130,14 +1130,14 @@ def _plot_ephys_noise_with_unit_density_areas(
         )
     probe_channel_space = [y_positions_gui.index(anchor) for anchor in anchor_positions] # channel index in probe space
 
-    
+
     slice_image_to_plot = slice_image[SLICE_IMAGE_OFFSET:, :]
 
     # ax4.imshow(slice_image_to_plot, origin='lower', aspect='auto', extent=(0, slice_image_to_plot.shape[1], 0, slice_image_to_plot.shape[0]*10))
 
     ax4.imshow(slice_image, origin='lower', aspect='auto', extent=(0, slice_image.shape[1], -SLICE_IMAGE_OFFSET*MICRONS_PER_PIXEL, (slice_image.shape[0] - SLICE_IMAGE_OFFSET)*MICRONS_PER_PIXEL))
 
-  
+
     _plot_ephys_noise(
         timeseries_probe,
         ax=ax3,
@@ -1165,7 +1165,7 @@ def _plot_ephys_noise_with_unit_density_areas(
             # since we assume 10 micron spacing on the probe, and the image space is 10 microns
             # this can be computed directly, where a pixel is 10 microns. The probe channel space is on the denominator here
             # current formula is scale = (hist_position - hist_position(i - 1)) / (channel - channel(i - 1))
-            # so scale is taking number of channels between 2 anchors that have either been stretched or compressed 
+            # so scale is taking number of channels between 2 anchors that have either been stretched or compressed
             # the 1.06 comes from this (sharing a teams thread from Corbett):
             # since the CCF is actually LARGER than in vivo brains, by a factor of... drumroll... 1.06!
             # Thus, I think a value > 1 (or 1.06?) means the channels have been stretched between the 2 anchors and opposite for < 1
@@ -1174,7 +1174,7 @@ def _plot_ephys_noise_with_unit_density_areas(
             scale = np.abs((position - anchor_positions[anchor_index - 1]) \
             / (probe_channel_space[anchor_index] - probe_channel_space[anchor_index - 1]))
             # x pos and y_mid are for displaying
-            x_pos = ax3.get_xlim()[0] - 0.08 * (ax3.get_xlim()[1] - ax3.get_xlim()[0])  
+            x_pos = ax3.get_xlim()[0] - 0.08 * (ax3.get_xlim()[1] - ax3.get_xlim()[0])
             y_mid = ((position + anchor_positions[anchor_index - 1]) / 2 - UNIT_DENSITY_OFFSET) * MICRONS_PER_PIXEL
             scale_y_bounds.append((position, anchor_positions[anchor_index - 1]))
             scales_for_plotting.append((scale, x_pos, y_mid))
@@ -1186,7 +1186,7 @@ def _plot_ephys_noise_with_unit_density_areas(
     # This should be around the same for all of them
     last_scale_factor = np.abs((max(y_positions_gui) - anchor_positions[-1]) \
             / (0 - probe_channel_space[-1]))
-    x_pos_last = ax3.get_xlim()[0] - 0.08 * (ax3.get_xlim()[1] - ax3.get_xlim()[0]) 
+    x_pos_last = ax3.get_xlim()[0] - 0.08 * (ax3.get_xlim()[1] - ax3.get_xlim()[0])
     y_mid_last = ((max(unit_density_points_gui[:, 1][:num_channels]) + anchor_positions[-1]) / 2 - UNIT_DENSITY_OFFSET) * MICRONS_PER_PIXEL
     scales_for_plotting.append((last_scale_factor, x_pos_last, y_mid_last))
 
@@ -1222,7 +1222,7 @@ def _plot_ephys_noise_with_unit_density_areas(
             fontsize=8,
             fontweight="bold"
         )
-    
+
     ax4.set_ylim(max(y_positions_gui), 0)
     ax4.yaxis.tick_right()
     ax4.sharey(ax3)
@@ -1236,7 +1236,7 @@ def _plot_ephys_noise_with_unit_density_areas(
     ax3.set_title("")
     # ax3.set_ylabel("Microns")
     ax3.set_xlabel("")
-    
+
     # ax3.set_ylim(max(y_positions_gui) * MICRONS_PER_PIXEL, 0)
     ax2.plot(
         smoothed, (np.arange(len(smoothed))[::-1]) * MICRONS_PER_PIXEL)
@@ -1303,25 +1303,354 @@ def _plot_ephys_noise_with_unit_density_areas(
     ax2.spines["left"].set_visible(False)
 
 
-    is_deep_insertion = "deep_insertions" in session.keywords
-    if is_deep_insertion:
-        kw = next(
-            (kw for kw in session.keywords if "deep_insertion_probe_letters" in kw), None
-        )
-        if kw is not None:
-            deep_probes = kw.split("=")[-1]
-        else:  # keyword no longer added by npc_sessions
-            deep_probes = "".join(
-                sorted(set("ABCDEF") - set(session.surface_recording.probe_letters_to_skip or ""))
-            )
-        is_deep_probe = npc_session.ProbeRecord(probe) in deep_probes
-    else:
-        is_deep_probe = False
     ax3.set_title(
-        f"CCF aligned with unit density (blue) and raw ephys noise (black/red)\n{probe} | {'deep' if is_deep_insertion and is_deep_probe else 'regular'} insertion"
+        f"CCF aligned with unit density (blue) and raw ephys noise (black/red)\n{probe} | {_insertion_type(session, probe)} insertion"
     )
 
     return fig
+
+
+def _insertion_type(session: npc_sessions.DynamicRoutingSession, probe: str) -> str:
+    if "deep_insertions" not in session.keywords:
+        return "regular"
+    kw = next(
+        (kw for kw in session.keywords if "deep_insertion_probe_letters" in kw), None
+    )
+    if kw is not None:
+        deep_probes = kw.split("=")[-1]
+    else:  # keyword no longer added by npc_sessions
+        deep_probes = "".join(
+            sorted(set("ABCDEF") - set(session.surface_recording.probe_letters_to_skip or ""))
+        )
+    return "deep" if npc_session.ProbeRecord(probe) in deep_probes else "regular"
+
+
+IBL_HISTOLOGY_IMAGE = "Ex_488_Em_525.nrrd"
+IBL_LFP_CORRELATION_BAND = "theta"
+IBL_SLICE_HALF_WIDTH_UM = 1000
+
+
+class IBLAlignment:
+    """IBL alignment GUI output for one probe insertion, plus the preprocessed data the GUI
+    displays (from the subject's `SmartSPIM_<subject>_..._preprocessed_...` asset, tagged `ibl`).
+
+    Coordinates: 'channel_results' xyz and the asset's xyz picks are in the mouse's histology
+    image space (RAS, um); the histology volumes' nrrd headers map LPS mm to voxels.
+    """
+
+    def __init__(self, session_id: str, aind_session_id: str, probe: str, annotation: dict, asset_id: str | None) -> None:
+        self.session_id = session_id
+        self.aind_session_id = aind_session_id
+        self.probe = probe  # e.g. probeA
+        self.annotation = annotation
+        self.asset_id = asset_id
+
+        channel_results = annotation["channel_results"]
+        channels = sorted(channel_results, key=lambda k: int(k.rsplit("_", 1)[-1]))
+        self.channel_numbers = np.array([int(k.rsplit("_", 1)[-1]) for k in channels])
+        self.axial = np.array([channel_results[k]["axial"] for k in channels], dtype=float)
+        self.regions = [channel_results[k].get("brain_region") or "void" for k in channels]
+        self.xyz = np.array(
+            [[channel_results[k][c] for c in "xyz"] for k in channels], dtype=float
+        )
+        self.rows = np.unique(self.axial)
+        self.row_xyz = np.array([self.xyz[self.axial == r].mean(axis=0) for r in self.rows])
+        self.alignment_time = max(annotation["previous_alignments"])
+        self.feature, self.track = (
+            np.asarray(a, dtype=float) * 1e6
+            for a in annotation["previous_alignments"][self.alignment_time]
+        )
+
+    @property
+    def scales(self) -> npt.NDArray:
+        """channel spacing on the histology track / spacing on the probe, between anchors"""
+        return np.diff(self.track) / np.diff(self.feature)
+
+    @property
+    def _probe_dir(self) -> str:
+        subject = self.session_id.split("_")[0]
+        return f"{subject}/{self.aind_session_id}/Probe{self.probe[-1]}"
+
+    def read_asset_file(self, path: str) -> bytes:
+        import requests
+
+        if self.asset_id is None:
+            raise FileNotFoundError(f"No IBL preprocessed asset for {self.session_id}")
+        client = npc_lims.get_codeocean_client()
+        url = client.data_assets.get_data_asset_file_download_url(self.asset_id, path).url
+        response = requests.get(url, timeout=300)
+        response.raise_for_status()
+        return response.content
+
+    def get_lfp_correlation(self, band: str = IBL_LFP_CORRELATION_BAND) -> npt.NDArray:
+        """channel x channel, in channel order (rows of band_corr/row_channels.json)"""
+        data = self.read_asset_file(f"{self._probe_dir}/band_corr/{band}_mean_corr.npy")
+        return np.load(io.BytesIO(data))
+
+    def get_ap_rms_uv(self) -> npt.NDArray:
+        """median over time of the AP band RMS per channel, in uV"""
+        data = self.read_asset_file(f"{self._probe_dir}/_iblqc_ephysTimeRmsAP.rms.npy")
+        return np.median(np.load(io.BytesIO(data)), axis=0) * 1e6
+
+    def get_xyz_picks(self) -> npt.NDArray:
+        import json
+
+        data = self.read_asset_file(f"{self._probe_dir}/xyz_picks_image_space.json")
+        return np.array(json.loads(data)["xyz_picks"], dtype=float)
+
+    def position(self, y: npt.NDArray) -> npt.NDArray:
+        """image-space xyz (um) for distances from the probe tip (um), following the aligned
+        channel positions, and extending in a straight line beyond the probe"""
+        y = np.asarray(y, dtype=float)
+        idx = np.interp(y, self.rows, np.arange(len(self.rows)))
+        xyz = np.array(
+            [np.interp(idx, np.arange(len(self.rows)), self.row_xyz[:, i]) for i in range(3)]
+        ).T
+        tip, top = self.row_xyz[0], self.row_xyz[-1]
+        direction = (top - tip) / np.linalg.norm(top - tip)
+        below, above = y < self.rows[0], y > self.rows[-1]
+        xyz[below] = tip + np.outer(y[below] - self.rows[0], direction)
+        xyz[above] = top + np.outer(y[above] - self.rows[-1], direction)
+        return xyz
+
+    def brain_surface_y(self) -> float | None:
+        """distance from the tip (um) of the most superficial track pick, which marks the
+        brain surface"""
+        try:
+            picks = self.get_xyz_picks()
+        except Exception as exc:
+            logger.warning(f"{self.session_id} {self.probe}: no xyz picks: {exc!r}")
+            return None
+        tip, top = self.row_xyz[0], self.row_xyz[-1]
+        direction = (top - tip) / np.linalg.norm(top - tip)
+        return float(self.rows[-1] + np.max((picks - top) @ direction))
+
+    def get_histology_slice(
+        self, ys: npt.NDArray, half_width_um: float = IBL_SLICE_HALF_WIDTH_UM, step_um: float = 10
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """histology sampled on a plane containing the probe, along `ys` (um from tip):
+        returns (image [len(ys), len(ws)], ws: offsets from the track in um)"""
+        import scipy.ndimage
+
+        if self.asset_id is None:
+            raise FileNotFoundError(f"No IBL preprocessed asset for {self.session_id}")
+        volume, header = _get_ibl_histology_volume(self.asset_id, self.session_id.split("_")[0])
+        tip, top = self.row_xyz[0], self.row_xyz[-1]
+        direction = (top - tip) / np.linalg.norm(top - tip)
+        # in-plane axis: ML (or AP for probes running along ML), orthogonal to the track
+        for axis in (np.array([1.0, 0, 0]), np.array([0, 1.0, 0])):
+            u = axis - (axis @ direction) * direction
+            if np.linalg.norm(u) > 0.2:
+                break
+        u /= np.linalg.norm(u)
+        ws = np.arange(-half_width_um, half_width_um + step_um, step_um)
+        points = self.position(ys)[:, None, :] + ws[None, :, None] * u  # RAS um
+        lps_mm = points.reshape(-1, 3) / 1000 * np.array([-1, -1, 1])
+        directions = np.asarray(header["space directions"], dtype=float)
+        origin = np.asarray(header.get("space origin", np.zeros(3)), dtype=float)
+        ijk = np.linalg.solve(directions.T, (lps_mm - origin).T)
+        image = scipy.ndimage.map_coordinates(volume.astype(np.float32), ijk, order=1, cval=0)
+        return image.reshape(len(ys), len(ws)), ws
+
+
+@functools.lru_cache(maxsize=1)
+def _get_ibl_histology_volume(asset_id: str, subject: str) -> tuple[npt.NDArray, dict]:
+    """cached: shared by all probes of a subject"""
+    import requests
+
+    client = npc_lims.get_codeocean_client()
+    path = f"{subject}/image_space_histology/{IBL_HISTOLOGY_IMAGE}"
+    url = client.data_assets.get_data_asset_file_download_url(asset_id, path).url
+    response = requests.get(url, timeout=300)
+    response.raise_for_status()
+    with tempfile.NamedTemporaryFile(suffix=".nrrd") as f:
+        f.write(response.content)
+        f.flush()
+        return nrrd.read(f.name)
+
+
+@functools.cache
+def _get_ibl_preprocessed_asset_id(subject: str) -> str | None:
+    """latest `SmartSPIM_<subject>_..._preprocessed_...` asset (IBL app input)"""
+    from codeocean.data_asset import DataAssetSearchParams
+
+    client = npc_lims.get_codeocean_client()
+    assets = [
+        a
+        for a in client.data_assets.search_data_assets_iterator(
+            DataAssetSearchParams(query=f"tag:{subject} tag:preprocessed", limit=100)
+        )
+        if "ibl" in a.tags and "_preprocessed_" in a.name and subject in a.name
+    ]
+    if not assets:
+        return None
+    return max(assets, key=lambda a: a.created).id
+
+
+def get_ibl_alignments(session_id: str) -> dict[str, IBLAlignment]:
+    """Latest IBL alignment GUI output for each probe in a session (from DocDB), keyed by
+    probe name (e.g. 'probeA'). Empty if the session has no IBL alignments."""
+    subject, date = str(npc_session.SessionRecord(session_id)).split("_")[:2]
+    aind_sessions = aind_session.get_sessions(subject, date)
+    if not aind_sessions:
+        return {}
+    aind_session_id = aind_sessions[0].id
+    try:
+        annotations = aind_session.ecephys.get_latest_ibl_annotations(aind_session_id)
+    except KeyError:
+        return {}
+    asset_id = _get_ibl_preprocessed_asset_id(subject)
+    if asset_id is None:
+        logger.warning(f"{session_id}: no IBL preprocessed asset found for {subject}")
+    alignments = {}
+    for name, annotation in annotations.items():
+        probe = name.replace("Probe", "probe").split("_")[0]  # ProbeA_0 -> probeA
+        alignments[probe] = IBLAlignment(
+            str(npc_session.SessionRecord(session_id)), aind_session_id, probe, annotation, asset_id
+        )
+    return alignments
+
+
+def _plot_ibl_aligned_ephys(
+    session: npc_sessions.DynamicRoutingSession,
+    probe: str,
+    alignment: IBLAlignment,
+) -> plt.Figure:
+    """IBL-alignment equivalent of `_plot_ephys_noise_with_unit_density_areas`.
+
+    All panels share one y-axis: distance from the probe tip (um), tip at the bottom.
+    - LFP correlation and AP-band RMS: from the IBL preprocessed asset (what the IBL GUI shows)
+    - unit density: non-noise units in the NWB units table
+    - CCF areas: regions the IBL alignment assigned to each channel
+    - histology: the mouse's registered SmartSPIM image, sampled on a plane through the aligned
+      channel positions (so it is warped into probe coordinates by the alignment)
+
+    The alignment maps probe positions (`feature`, from the tip) onto the histology track
+    (`track`): between neighbouring anchors (red), channel spacing along the track is scaled by
+    diff(track) / diff(feature). That scale is shown on the left of the areas panel (>1:
+    stretched, <1: compressed). The outermost anchors are sentinels beyond the probe.
+    """
+    axial, rows = alignment.axial, alignment.rows
+    probe_top = axial.max() + 20
+    surface_y = alignment.brain_surface_y()
+    y_max = max(probe_top, surface_y or 0) + 200
+    y_lims = (-200, y_max)
+
+    # unit density per row of channels (2 channels per row)
+    units = session.units[:]
+    units = units[(units["electrode_group_name"] == probe) & (units["decoder_label"] != "noise")]
+    counts = units["peak_channel"].value_counts()
+    unit_counts = np.array([counts.get(c, 0) for c in alignment.channel_numbers])
+    row_counts = np.array([unit_counts[axial == r].sum() for r in rows])
+    kernel_size = 5
+    smoothed = np.convolve(row_counts, np.ones(kernel_size) / kernel_size, mode="same")
+
+    fig = plt.figure(figsize=(14, 7), constrained_layout=True)
+    grid_spec = gs.GridSpec(1, 4, figure=fig, width_ratios=[1.5, 0.5, 1, 1])
+    ax1 = fig.add_subplot(grid_spec[0])
+    ax2 = fig.add_subplot(grid_spec[1], sharey=ax1)
+    ax3 = fig.add_subplot(grid_spec[2], sharey=ax1)
+    ax4 = fig.add_subplot(grid_spec[3], sharey=ax1)
+
+    # LFP correlation (rows and columns in channel order)
+    try:
+        corr = alignment.get_lfp_correlation()[: len(axial), : len(axial)]
+        ax1.imshow(corr, origin="lower", extent=(0, probe_top, 0, probe_top), cmap="viridis", aspect="auto")
+    except Exception as exc:
+        logger.warning(f"{session.id} {probe}: no LFP correlation: {exc!r}")
+        ax1.text(0.5, 0.5, "no LFP correlation", ha="center", va="center", transform=ax1.transAxes)
+    ax1.set_title(f"LFP correlation ({IBL_LFP_CORRELATION_BAND})")
+    ax1.set_xticks([])
+    ax1.set_ylabel("distance from probe tip (um)")
+
+    ax2.plot(row_counts, rows, color="tab:blue", alpha=0.3, lw=0.5)
+    ax2.plot(smoothed, rows, color="tab:blue")
+    ax2.set_title("units")
+    ax2.spines[["top", "right"]].set_visible(False)
+    ax2.tick_params(labelleft=False)
+
+    # AP-band noise, with unit density on its own x-axis (top)
+    try:
+        rms = alignment.get_ap_rms_uv()
+        ax3.plot(rms[alignment.channel_numbers], axial, color="k", lw=0.5, alpha=0.5)
+        ax3.set_xlim(0, 2 * np.nanmax(rms))  # keep clear of the area bars
+    except Exception as exc:
+        logger.warning(f"{session.id} {probe}: no AP RMS: {exc!r}")
+    ax3.set_xlabel("AP RMS (uV)")
+    ax3.tick_params(labelleft=False)
+    ax3_units = ax3.twiny()
+    ax3_units.plot(smoothed, rows, color="tab:blue")
+    ax3_units.set_xlim(0, 2 * max(smoothed.max(), 1))
+    ax3_units.set_xlabel("units (smoothed)", color="tab:blue")
+    ax3_units.tick_params(axis="x", colors="tab:blue")
+
+    # CCF areas: contiguous runs of channel rows in the same region
+    row_regions = [alignment.regions[int(np.flatnonzero(axial == r)[0])] for r in rows]
+    labels: list[tuple[float, str, str]] = []
+    start = 0
+    for i in range(1, len(rows) + 1):
+        if i < len(rows) and row_regions[i] == row_regions[start]:
+            continue
+        area = row_regions[start]
+        y0, y1 = rows[start] - 10, rows[i - 1] + 10
+        match = STRUCTURE_TREE[STRUCTURE_TREE["acronym"] == area]
+        color = f"#{match['color_hex_triplet'].values[0]}" if len(match) else "#d3d3d3"
+        ax3.axhspan(y0, y1, xmin=0.8, xmax=1, color=color, alpha=1)
+        labels.append(((y0 + y1) / 2, area, color))
+        start = i
+    # spread labels of thin areas so they don't overlap
+    min_gap = 0.022 * (y_lims[1] - y_lims[0])
+    label_ys = [y for y, _, _ in labels]
+    for j in range(1, len(label_ys)):
+        label_ys[j] = max(label_ys[j], label_ys[j - 1] + min_gap)
+    for y_label, (y_area, area, color) in zip(label_ys, labels):
+        ax3.annotate(area, xy=(1.0, y_area), xytext=(1.02, y_label),
+                     xycoords=ax3.get_yaxis_transform(), textcoords=ax3.get_yaxis_transform(),
+                     color=color, fontweight="bold", va="center", fontsize=7,
+                     arrowprops=dict(arrowstyle="-", color=color, lw=0.5) if abs(y_label - y_area) > 1 else None)
+
+    # histology along the probe
+    try:
+        ys = np.arange(y_lims[0], y_lims[1] + 10, 10.0)
+        image, ws = alignment.get_histology_slice(ys)
+        ax4.imshow(image, origin="lower", extent=(ws[0], ws[-1], ys[0], ys[-1]), aspect="auto",
+                   cmap="gray", vmin=0, vmax=np.percentile(image, 99.5))
+        ax4.plot([0, 0], [rows[0], rows[-1]], color="y", lw=1, alpha=0.6)
+        ax4.set_xlabel("um from track")
+    except Exception as exc:
+        logger.warning(f"{session.id} {probe}: no histology slice: {exc!r}")
+        ax4.text(0.5, 0.5, "no histology", ha="center", va="center", transform=ax4.transAxes)
+    ax4.set_title(f"histology ({IBL_HISTOLOGY_IMAGE.removesuffix('.nrrd')})")
+    ax4.yaxis.tick_right()
+    ax4.tick_params(labelleft=False, labelright=True)
+
+    # anchors and scale between them
+    cmap = plt.get_cmap("bwr").copy()
+    norm = matplotlib.colors.TwoSlopeNorm(vmin=0.5, vcenter=1.0, vmax=2.0)
+    ax3_lims = ax3.get_xlim()
+    ax3.set_xlim(ax3_lims[0] - 0.1 * (ax3_lims[1] - ax3_lims[0]), ax3_lims[1])
+    for position in alignment.feature[1:-1]:
+        if y_lims[0] <= position <= y_lims[1]:
+            for ax in (ax1, ax2, ax3, ax4):
+                ax.axhline(position, c="r", lw=1)
+    for scale, y0, y1 in zip(alignment.scales, alignment.feature[:-1], alignment.feature[1:]):
+        y0, y1 = max(y0, -20), min(y1, probe_top)
+        if y1 <= y0:
+            continue
+        ax3.axhspan(y0, y1, xmin=0, xmax=0.1, color=cmap(norm(scale)), alpha=0.3)
+        ax3.text(-0.01, (y0 + y1) / 2, f"{scale:.2f}", color="k", ha="right", va="center",
+                 fontsize=8, fontweight="bold", transform=ax3.get_yaxis_transform())
+    if surface_y is not None:
+        for ax in (ax1, ax2, ax3, ax4):
+            ax.axhline(surface_y, c="c", lw=0.8, ls="--")
+
+    ax1.set_ylim(*y_lims)
+    fig.suptitle(
+        f"IBL-aligned CCF areas with unit density (blue) and AP noise (black) | anchors (red), brain surface from track picks (cyan)\n"
+        f"{session.id} {probe} | {_insertion_type(session, probe)} insertion | alignment saved {alignment.alignment_time}"
+    )
+    return fig
+
 
 def extract_lfp_epoch_segment(
     lfp: np.ndarray,
@@ -1526,19 +1855,27 @@ def plot_ccf_aligned_ephys(
     Plots the raw ephys noise with the unit density from sorting, along with the channel alignments and slice the probe went through
 
     Uses either spike correlation (from gui), or computes lfp correlation and uses that. Default is to use lfp correlation
+
+    TissueCyte-annotated sessions use the TissueCyte alignment GUI output; IBL-annotated
+    sessions use the IBL alignment (DocDB) and the IBL preprocessed asset (`_plot_ibl_aligned_ephys`).
     """
     if not session.is_annotated:
         return None
+    ibl_alignments: dict[str, IBLAlignment] | None = None
     try:
         npc_sessions.get_tissuecyte_electrodes_table(session.id)
     except npc_sessions.NoElectrodeDataError:
-        # IBL-annotated: the slice images, anchors and correlation plots used here come from
-        # the TissueCyte alignment GUI
-        return None
+        # IBL-annotated: the slice images, anchors and correlation plots used for TissueCyte
+        # come from the TissueCyte alignment GUI - use the IBL alignment GUI output instead
+        ibl_alignments = get_ibl_alignments(session.id)
+        if not ibl_alignments:
+            return None
 
     figures = []
     # Fetch once, reuse across probes
     # without blocks excluded by npc_sessions (`is_qc_pass` False: times may not be known)
+    # IBL plots use the LFP correlation precomputed for the IBL GUI
+    use_lfp_correlation = use_lfp_correlation and ibl_alignments is None
     epochs = utils.get_valid_epochs(session.epochs[:]) if use_lfp_correlation else None
     raw_lfp = session._raw_lfp if use_lfp_correlation else None
 
@@ -1566,6 +1903,12 @@ def plot_ccf_aligned_ephys(
     probes = [probe] if probe is not None else sorted(session.electrodes[:]["group_name"].unique())
     missing: list[str] = []
     for probe in probes:
+        if ibl_alignments is not None:
+            if probe not in ibl_alignments:
+                missing.append(f"No IBL alignment for session {session.id} and probe {probe}")
+                continue
+            figures.append(_plot_ibl_aligned_ephys(session, probe, ibl_alignments[probe]))
+            continue
         try:
             figures.append(_plot_ephys_noise_with_unit_density_areas(session, probe, lfp_correlation=get_probe_lfp_correlation(probe)))
         except FileNotFoundError as exc:

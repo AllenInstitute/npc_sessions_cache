@@ -13,7 +13,7 @@ from npc_sessions_cache.plots.display_qc import (
     plot_constant_lag_display_times,
     plot_quartile_visual_latency,
 )
-from npc_sessions_cache.plots.long_frames import plot_task_long_frame_alignment
+from npc_sessions_cache.plots.display_discrepancies import plot_task_display_discrepancies
 from npc_sessions_cache.plots.stim_frame_timing import plot_task_stim_frame_timing
 
 instructions = {
@@ -40,10 +40,12 @@ instructions = {
     - blocks with few responsive units (< 10) have noisy per-stim shifts: go by the quarterly latencies
     - green/grey dashed lines (right axis): evoked and baseline rate of the visual units per quarter, relative to Q1. A timing error shifts the latency without changing the rates; a change of state (arousal, running, engagement) changes the rates, and the half-max latency with them (weaker responses peak later). In a photodiode block that passes the long-frame alignment, a latency change of < 1 frame that goes with a rate change and a stable auditory latency is not a timing error
     """,
-    plot_task_long_frame_alignment: """
-    - block-level check of the task's frame indexing: long (dropped) frames in the stim file's frameIntervals vs in the display times. It can't tell whether a stim onset is right: use task_stim_frame_timing for that
-    - FAIL: frame counts differ, or the global index offset (summary text) isn't 0 (every frame shifted), or a run of consecutive long frames all off by the same non-zero index
-    - expected, not a fail: isolated orange/red dots. frameIntervals are flip-return times on the stim computer, not display times, and in box-1 blocks the frame between two measured diode edges is placed by rule, so a hold can be put on the neighbouring frame. Each such pair leaves at most one frame a refresh off, and never propagates: task_stim_frame_timing shows whether any of them is a stim onset/offset frame
+    plot_task_display_discrepancies: """
+    - one figure per task block: every frame where the photodiode display time disagrees with its vsync or the stim file, the known cause, and the alignment risk (table at the top; json `verdict`, `reasons`)
+    - FAIL: a red-highlighted 'unsupported' row with onset/offset frames > 0 (a stim_start_time/stim_stop_time a refresh or more off with nothing on sync to explain it), frame counts differ, or median display - vsync more than half a refresh from ~27.6 ms (every frame shifted)
+    - REVIEW (yellow rows): 'unmeasured, late vsync' or 'vsync + latency' onset/offset frames; 'unsupported' frames that aren't onsets/offsets; display latency drift >= half a refresh (middle bottom panel)
+    - not a problem: 'late flip() return' (orange: frame on screen on time, flip() returned late - the +1 pairs and most unpaired ticks of the old long-frame plot), 'stim file only' (PsychoPy timestamp off), ordinary dropped frames ('agrees')
+    - bottom right zoom: the worst frame (or an onset/offset late return) with its frame signal, display time and stim-file time; a display tick before its vsync falling edge but after the rising edge is a late flip() return
     """,
     plot_task_stim_frame_timing: """
     - every visual stim onset and offset frame of the task: is its display time supported by that frame's own sync edges?

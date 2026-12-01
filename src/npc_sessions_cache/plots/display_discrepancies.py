@@ -425,7 +425,13 @@ def discrepancy_figure(
 
 
 def _zoom(
-    ax: plt.Axes, a: dict[str, Any], f: dict[str, Any], n: int = 4, diode: dict[str, Any] | None = None
+    ax: plt.Axes,
+    a: dict[str, Any],
+    f: dict[str, Any],
+    n: int = 4,
+    diode: dict[str, Any] | None = None,
+    title: str | None = None,
+    small: bool = False,
 ) -> None:
     """Around frame f["frame"], in ms relative to its vsync falling edge (refresh grid):
 
@@ -456,6 +462,14 @@ def _zoom(
             ax.plot(1e3 * (d[i] - lat - t0), 1.45, ".", ms=4, color="tab:green")
         if a["is_event"][i]:
             ax.plot(1e3 * (d[i] - lat - t0), 1.25, "v", ms=6, color="k")
+        for label in (a.get("event_labels") or {}).get(i, ()):
+            # a stim onset/offset in the window: line at its frame's display time
+            is_onset = label.endswith("onset")
+            ax.axvline(1e3 * (d[i] - lat - t0), color="tab:red" if is_onset else "tab:purple",
+                       lw=1, ls="-" if is_onset else "--", zorder=-1)
+            ax.text(1e3 * (d[i] - lat - t0), 3.55, label, rotation=0, ha="center", va="top",
+                    fontsize=6, color="tab:red" if is_onset else "tab:purple",
+                    bbox=dict(fc="w", ec="none", pad=0.5))
     if fi is not None and lo < len(fi):
         st = v[lo] + np.concatenate([[0], np.cumsum(fi[lo : hi - 1])])
         for k, i in enumerate(range(lo, hi)):
@@ -486,60 +500,189 @@ def _zoom(
                 ax.plot(to_ms(ta[sel]), 1.8 + 0.45 * y, color="tab:green", lw=0.7, label="analog")
         yticks.insert(2, 2.05)
         ylabels.insert(2, f"photodiode\n(- {1e3 * diode_shift:.1f} ms)")
-        ax.legend(fontsize=6, loc="lower right", ncol=2)
+        if not small:
+            ax.legend(fontsize=6, loc="lower right", ncol=2)
     for k in range(-n - 3, n + 6):
         ax.axvline(k * 1e3 * a["R"], color="0.9", lw=0.5, zorder=-2)
-    ax.set_yticks(yticks, ylabels, fontsize=7)
-    ax.set_ylim(-0.6, 3.6)
+    ax.set_yticks(yticks, ylabels if not small else [y.split("\n")[0] for y in ylabels], fontsize=6 if small else 7)
+    ax.set_ylim(-0.6, 3.65)
     ax.set_xlim(x0, x1)
-    ax.set_xlabel(f"ms from frame {j}'s vsync falling edge (grid: refreshes)")
+    ax.set_xlabel(f"ms from frame {j}'s vsync falling edge" + ("" if small else " (grid: refreshes)"), fontsize=6 if small else None)
+    if small:
+        ax.tick_params(labelsize=6)
     ev = f" ({f['event']})" if f.get("event") else ""
-    ax.set_title(f"frame {j}{ev}: {f['class']}\n(numbers: frames relative to it; triangle: onset/offset; green dot: measured by photodiode)", fontsize=7,
-                 color=COLORS.get(f["class"], "k"))
+    ax.set_title(title or f"frame {j}{ev}: {f['class']}\n(numbers: frames relative to it; triangle: onset/offset; green dot: measured by photodiode)",
+                 fontsize=7, color=COLORS.get(f["class"], "k"))
 
 
-def get_analog_diode_trace(
-    session: Any, t_start: float, t_stop: float, rising: npt.ArrayLike, falling: npt.ArrayLike  # noqa: ANN401
-) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] | None:
-    """(sync times, samples) of the NI-DAQ analog photodiode between t_start and t_stop, or None
-    (no ephys, no valid NI-DAQ timing, or no channel that follows the TTL photodiode line in a
-    window of `ANALOG_CHANNEL_WINDOW_SEC` around it: before 2025-01 the photodiode wasn't
-    recorded on the NI-DAQ). The channel is chosen as in `npc_sessions.timing`."""
-    import npc_ephys
-    import npc_session
-    from npc_sessions import timing
+class AnalogDiode:
+    """NI-DAQ analog photodiode of a session, read in short windows on the sync clock.
 
-    if not getattr(session, "is_ephys", False):
-        return None
-    nidaq = next(
-        (t for t in session.ephys_timing_data if npc_session.extract_probe_letter(t.device.name) is None),
-        None,
-    )
-    if nidaq is None or not np.isfinite(nidaq.sampling_rate):
-        return None
-    data = npc_ephys.get_pxi_nidaq_data(*session.ephys_recording_dirs, device_name=nidaq.device.name)
-    mid = (t_start + t_stop) / 2
-    a = min(t_start, mid - ANALOG_CHANNEL_WINDOW_SEC / 2)
-    z = max(t_stop, mid + ANALOG_CHANNEL_WINDOW_SEC / 2)
+    `channel` is chosen once, as in `npc_sessions.timing` (the NI-DAQ channel that correlates
+    with the TTL photodiode line), in `ANALOG_CHANNEL_WINDOW_SEC` around `t_probe`; None if no
+    channel stands out (before 2025-01 the photodiode wasn't recorded on the NI-DAQ)."""
 
-    def index(t: float) -> int:
-        k = (t - nidaq.start_time) * nidaq.sampling_rate
+    def __init__(self, session: Any, t_probe: float, rising: npt.ArrayLike, falling: npt.ArrayLike) -> None:  # noqa: ANN401
+        import npc_ephys
+        import npc_session
+        from npc_sessions import timing
+
+        self.channel: int | None = None
+        if not getattr(session, "is_ephys", False):
+            return
+        nidaq = next(
+            (t for t in session.ephys_timing_data if npc_session.extract_probe_letter(t.device.name) is None),
+            None,
+        )
+        if nidaq is None or not np.isfinite(nidaq.sampling_rate):
+            return
+        self.nidaq = nidaq
+        self.data = npc_ephys.get_pxi_nidaq_data(*session.ephys_recording_dirs, device_name=nidaq.device.name)
+        t, x = self._read(t_probe - ANALOG_CHANNEL_WINDOW_SEC / 2, t_probe + ANALOG_CHANNEL_WINDOW_SEC / 2)
+        if len(t) < 2:
+            return
+        self.channel = timing.select_analog_diode_channel(
+            timing.analog_diode_channel_correlations(t, x, rising, falling)
+        )
+
+    def _index(self, t: float) -> int:
+        k = (t - self.nidaq.start_time) * self.nidaq.sampling_rate
         for _ in range(3):  # sample drops: correct with the forward map
-            k -= (float(nidaq.to_sync_time(k)) - t) * nidaq.sampling_rate
-        return int(np.clip(round(k), 0, data.shape[0]))
+            k -= (float(self.nidaq.to_sync_time(k)) - t) * self.nidaq.sampling_rate
+        return int(np.clip(round(k), 0, self.data.shape[0]))
 
-    k0, k1 = index(a), index(z)
-    if k1 - k0 < 2:
-        return None
-    x = np.asarray(data[k0:k1])
-    t = np.asarray(nidaq.to_sync_time(np.arange(k0, k1)), dtype=float)
-    channel = timing.select_analog_diode_channel(
-        timing.analog_diode_channel_correlations(t, x, rising, falling)
-    )
-    if channel is None:
-        return None
-    sel = (t >= t_start) & (t <= t_stop)
-    return t[sel], x[sel, channel].astype(float)
+    def _read(self, t_start: float, t_stop: float) -> tuple[npt.NDArray[np.float64], npt.NDArray[Any]]:
+        k0, k1 = self._index(t_start), self._index(t_stop)
+        return np.asarray(self.nidaq.to_sync_time(np.arange(k0, k1)), dtype=float), np.asarray(self.data[k0:k1])
+
+    def read(self, t_start: float, t_stop: float) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] | None:
+        """(sync times, samples) of the photodiode channel between t_start and t_stop, or None."""
+        if self.channel is None:
+            return None
+        t, x = self._read(t_start, t_stop)
+        return (t, x[:, self.channel].astype(float)) if len(t) > 1 else None
+
+
+def get_task_stim_event_labels(stim_path: Any) -> dict[int, list[str]]:  # noqa: ANN401
+    """{frame: ['vis1 onset', ...]}: every trial's stim onset frame (visual and auditory, not
+    catch trials) and the first frame after each visual stim (offset), from the stim file."""
+    import npc_stim
+
+    h = npc_stim.stim.get_h5_stim_data(stim_path)
+    try:
+        start = h["trialStimStartFrame"][()].astype(int)
+        stim = h["trialStim"].asstr()[()][: len(start)]
+        n_vis = h["trialVisStimFrames"][()][: len(start)].astype(int)
+    finally:
+        h.close()
+    labels: dict[int, list[str]] = {}
+    for f0, name, nv in zip(start, stim, n_vis):
+        if name == "catch":
+            continue
+        labels.setdefault(int(f0), []).append(f"{name} onset")
+        if "vis" in name and nv > 0:
+            labels.setdefault(int(f0 + nv), []).append(f"{name} offset")
+    return labels
+
+
+ZOOM_HALF_WIDTH = 4
+"""frames either side of the zoomed frame"""
+ZOOMS_PER_FIGURE = 20
+MAX_ZOOMS = 100
+
+
+def get_zoom_groups(a: dict[str, Any], half_width: int = ZOOM_HALF_WIDTH) -> list[list[int]]:
+    """Discrepancy frames (class != 'agrees') grouped so that each group fits one zoom window
+    (all within `half_width` frames after the group's first frame). Ordered: groups with an
+    at-risk frame first (worst class first), then groups with an onset/offset frame, then the
+    rest, each in frame order."""
+    cls = a["cls"]
+    idx = np.flatnonzero(cls != AGREES)
+    groups: list[list[int]] = []
+    k = 0
+    while k < len(idx):
+        # a run of consecutive frames of one class longer than a window (e.g. interpolated frames
+        # in a replayed span): one window, at its start
+        m = k
+        while m + 1 < len(idx) and idx[m + 1] == idx[m] + 1 and cls[idx[m + 1]] == cls[idx[k]]:
+            m += 1
+        if idx[m] - idx[k] >= half_width:
+            run = idx[k : m + 1].tolist()
+            groups.append(run)
+            # ... plus a window for each onset/offset frame in the run beyond the first window
+            last = run[0]
+            for j in run:
+                if a["is_event"][j] and j - last > half_width:
+                    groups.append([j])
+                    last = j
+        elif groups and idx[k] - groups[-1][0] <= half_width and len(groups[-1]) <= half_width:
+            groups[-1].extend(idx[k : m + 1].tolist())
+        else:
+            groups.append(idx[k : m + 1].tolist())
+        k = m + 1
+    order = list(RISK)
+
+    def key(g: list[int]) -> tuple[int, int, int]:
+        worst = max(order.index(a["cls"][j]) for j in g)
+        risky = RISK[order[worst]] != "none"
+        return (0 if risky else 1 if any(a["is_event"][j] for j in g) else 2, -worst if risky else 0, g[0])
+
+    return sorted(groups, key=key)
+
+
+def discrepancy_zoom_figures(
+    a: dict[str, Any],
+    title: str,
+    diode: dict[str, Any] | None = None,
+    analog: AnalogDiode | None = None,
+    max_zooms: int = MAX_ZOOMS,
+) -> list[plt.Figure]:
+    """One zoom panel (as in the summary figure) per group of discrepancy frames
+    (`get_zoom_groups`), `ZOOMS_PER_FIGURE` per figure, at most `max_zooms` in all."""
+    groups = get_zoom_groups(a)
+    n_total = len(groups)
+    groups = groups[:max_zooms]
+    figs = []
+    v, d = a["vsync"], a["display"]
+    for p0 in range(0, len(groups), ZOOMS_PER_FIGURE):
+        page = groups[p0 : p0 + ZOOMS_PER_FIGURE]
+        ncol = 4
+        nrow = int(np.ceil(len(page) / ncol))
+        fig, axes = plt.subplots(nrow, ncol, figsize=(16, 3.1 * nrow + 0.6), squeeze=False)
+        for ax in axes.flat[len(page):]:
+            ax.axis("off")
+        for ax, g in zip(axes.flat, page):
+            j = g[0]
+            panel_diode = dict(diode or {})
+            if analog is not None:
+                lo, hi = max(j - ZOOM_HALF_WIDTH - 1, 0), min(j + ZOOM_HALF_WIDTH + 1, len(v) - 1)
+                tr = analog.read(v[lo] - 0.03, max(v[hi], d[hi]) + 0.03)
+                if tr is not None:
+                    panel_diode["analog_t"], panel_diode["analog_y"] = tr
+            classes = sorted({str(a["cls"][i]) for i in g}, key=list(RISK).index)
+            worst = classes[-1]
+            ev = [i for i in g if a["is_event"][i]]
+            t_min = (v[j] - v[0]) / 60
+            if len(g) > 3:
+                frames = f"{g[0]}-{g[-1]} ({len(g)} frames{', first ' + str(ZOOM_HALF_WIDTH * 2 + 1) + ' shown' if g[-1] - g[0] > ZOOM_HALF_WIDTH else ''})"
+            else:
+                frames = ", ".join(f"{i}" + ("*" if a["is_event"][i] else "") for i in g)
+            _zoom(
+                ax, a, {"frame": j, "class": worst, "event": None}, n=ZOOM_HALF_WIDTH,
+                diode=panel_diode or None, small=True,
+                title=f"frame {frames} ({t_min:.1f} min){' [onset/offset*]' if ev else ''}\n{' + '.join(classes)} [{RISK[worst]}]",
+            )
+        more = f" | showing {min(n_total, max_zooms)} of {n_total} windows" if n_total > max_zooms else ""
+        fig.suptitle(
+            f"{title} | discrepancy frames {p0 + 1}-{p0 + len(page)} of {min(n_total, max_zooms)} windows{more}\n"
+            "rows: frame signal (rising -> falling edge) | photodiode (blue TTL, green analog; shifted by latency - 8 ms) | "
+            "display - latency (tick colour = class; green dot: measured; triangle: onset/offset frame) | stim file flip() times. "
+            "Red line: stim onset; purple dashed: visual stim offset",
+            fontsize=8,
+        )
+        fig.tight_layout(rect=(0, 0, 1, 1 - 0.55 / fig.get_figheight()))
+        figs.append(fig)
+    return figs
 
 
 def plot_task_display_discrepancies(
@@ -581,23 +724,31 @@ def plot_task_display_discrepancies(
         )
         if block.source != "photodiode" and stats["verdict"] != "failed":
             stats["verdict"] = "not_applicable"
+        a["event_labels"] = get_task_stim_event_labels(stim_path)
         diode: dict[str, Any] = {
             "rising": session.sync_data.get_rising_edges("stim_photodiode", units="seconds"),
             "falling": session.sync_data.get_falling_edges("stim_photodiode", units="seconds"),
         }
-        if (zf := zoom_frame(stats, a)) is not None:
-            j = zf["frame"]
-            window = (block.vsync_times[max(j - 6, 0)], block.vsync_times[min(j + 6, len(block.vsync_times) - 1)] + 0.05)
+        zf = zoom_frame(stats, a)
+        analog = None
+        if zf is not None:
             try:
-                analog = get_analog_diode_trace(session, *window, diode["rising"], diode["falling"])
+                analog = AnalogDiode(session, float(block.vsync_times[zf["frame"]]), diode["rising"], diode["falling"])
             except Exception as exc:  # noqa: BLE001
                 logger.warning(f"{session.id}: analog photodiode not read: {exc!r}")
-                analog = None
-            if analog is not None:
-                diode["analog_t"], diode["analog_y"] = analog
-            stats["zoom_frame"] = j
-            stats["zoom_analog_photodiode"] = analog is not None
-        out.append(discrepancy_figure(stats, a, f"{session.id} {stem} (display times: {block.source})", diode=diode))
+            stats["zoom_frame"] = zf["frame"]
+            stats["analog_photodiode"] = analog is not None and analog.channel is not None
+        summary_diode = dict(diode)
+        if zf is not None and analog is not None:
+            j = zf["frame"]
+            tr = analog.read(block.vsync_times[max(j - 6, 0)], block.vsync_times[min(j + 6, len(block.vsync_times) - 1)] + 0.05)
+            if tr is not None:
+                summary_diode["analog_t"], summary_diode["analog_y"] = tr
+        title = f"{session.id} {stem} (display times: {block.source})"
+        out.append(discrepancy_figure(stats, a, title, diode=summary_diode))
+        if block.source == "photodiode":
+            out.extend(discrepancy_zoom_figures(a, title, diode=diode, analog=analog))
+        stats["n_zoom_windows"] = len(get_zoom_groups(a)) if block.source == "photodiode" else 0
         stats_all[stem] = {"display_time_source": block.source} | stats
     out.append({"session_id": str(session.id), "blocks": stats_all})
     return tuple(out)

@@ -45,6 +45,7 @@ instructions = {
     - FAIL: a red-highlighted 'unsupported' row with onset/offset frames > 0 (a stim_start_time/stim_stop_time a refresh or more off with nothing on sync to explain it), frame counts differ, or median display - vsync more than half a refresh from ~27.6 ms (every frame shifted)
     - REVIEW (yellow rows): 'unmeasured, late vsync' or 'vsync + latency' onset/offset frames; 'unsupported' frames that aren't onsets/offsets; display latency drift >= half a refresh (middle bottom panel)
     - not a problem: 'late flip() return' (orange: frame on screen on time, flip() returned late - the +1 pairs and most unpaired ticks of the old long-frame plot), 'stim file only' (PsychoPy timestamp off), ordinary dropped frames ('agrees')
+    - after each summary figure: zoom panels for every discrepancy (consecutive frames of one class, e.g. interpolated frames in a replayed span, share one window, plus one per onset/offset inside it), at-risk windows first; red line = a stim onset in the window, purple dashed = a visual stim offset
     - bottom right zoom: the worst frame (or an onset/offset late return) with its frame signal, display time and stim-file time; a display tick before its vsync falling edge but after the rising edge is a late flip() return
     """,
     plot_task_stim_frame_timing: """

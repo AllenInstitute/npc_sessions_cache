@@ -1098,13 +1098,18 @@ def _plot_ephys_noise_with_unit_density_areas(
 
     smoothed = np.convolve(unit_denisty_values_from_spike_sorting[:, 1], conv, mode="same") / 1000
 
-    if len(y_positions_gui)>384:
-        y_lims = [-1680, 6000]
-        y_ticks = [0, 500, 6000]
-
-    else:
-        y_lims = [500, 6000]
-        y_ticks = [500, 6000]
+    # y-limits must contain the whole probe as placed by the alignment GUI: the top channel
+    # can be anywhere (e.g. ~35 um in 759434 probeB day 1, negative for some probes), so
+    # fixed limits truncated the top of the probe
+    channel_depths_um = (
+        np.asarray(y_positions_gui[:num_channels]) - UNIT_DENSITY_OFFSET
+    ) * MICRONS_PER_PIXEL
+    y_margin_um = 100
+    y_lims = [
+        min(0, float(np.floor((channel_depths_um.min() - y_margin_um) / 100) * 100)),
+        max(6000, float(np.ceil((channel_depths_um.max() + y_margin_um) / 100) * 100)),
+    ]
+    y_ticks = sorted({y_lims[0], 0, y_lims[1]})
 
     fig = plt.figure(figsize=(12, 6), constrained_layout=True)
     grid_spec = gs.GridSpec(1, 4, figure=fig, width_ratios=[1.5, 0.5, 1, 1])

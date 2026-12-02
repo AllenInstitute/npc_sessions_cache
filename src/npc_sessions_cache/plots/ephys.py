@@ -1062,6 +1062,26 @@ def _plot_ephys_noise_with_unit_density_areas(
     unit_density_points_gui = np.array(anchors[0])
     ccfAreas = pd.read_pickle(io.BytesIO(ccfAreas_path.read_bytes()))
     y_positions_gui = [point[1] for point in unit_density_points_gui]
+    main_positions_gui = list(y_positions_gui)  # channels the GUI positioned (anchors are among these)
+
+    # Deep insertions aligned in the GUI with the main bank only (its inputs had 384 channels,
+    # e.g. 713655_2024-08-07 probeA): place the upper bank (surface recording, channels
+    # 384-767) on the track above channel 383, continuing the spacing of the alignment's top
+    # segment - as the GUI does for main-bank channels above the top anchor. The CCF areas
+    # cover the whole track, so upper-bank units and noise can be compared with them to check
+    # the main-bank alignment. These positions are not part of the alignment (the NWB has no
+    # CCF labels for upper-bank channels).
+    upper_bank_continued = _has_surface_channels(session, probe) and len(main_positions_gui) == 384
+    if upper_bank_continued:
+        anchor_channels = [main_positions_gui.index(a) for a in anchors[3] if a in main_positions_gui]
+        top_anchor = max(anchor_channels, default=0)
+        ref = top_anchor if top_anchor <= 363 else 300  # a reference channel in the top segment
+        spacing = (main_positions_gui[ref] - main_positions_gui[383]) / (383 - ref)  # px per channel
+        upper_positions = main_positions_gui[383] - spacing * np.arange(1, 385)
+        unit_density_points_gui = np.vstack(
+            (unit_density_points_gui[:, :2], np.column_stack((np.zeros(384), upper_positions)))
+        )
+        y_positions_gui = main_positions_gui + upper_positions.tolist()
 
     # The alignment GUI may or may not include surface channels (384-767) independently of
     # whether this probe was recorded at surface channels: use them only if both have them.
@@ -1125,12 +1145,12 @@ def _plot_ephys_noise_with_unit_density_areas(
 
     # anchors that don't coincide with a GUI channel position can't be mapped to a channel
     # (seen in 681532 probeC day 1): drop them so anchors and channels stay paired
-    anchor_positions = [a for a in anchors[3] if a in y_positions_gui]
+    anchor_positions = [a for a in anchors[3] if a in main_positions_gui]
     if len(anchor_positions) < len(anchors[3]):
         logger.warning(
             f"{session.id} {probe}: ignoring alignment anchors not at a channel position: {sorted(set(anchors[3]) - set(anchor_positions))}"
         )
-    probe_channel_space = [y_positions_gui.index(anchor) for anchor in anchor_positions] # channel index in probe space
+    probe_channel_space = [main_positions_gui.index(anchor) for anchor in anchor_positions] # channel index in probe space
 
 
     slice_image_to_plot = slice_image[SLICE_IMAGE_OFFSET:, :]
@@ -1246,13 +1266,16 @@ def _plot_ephys_noise_with_unit_density_areas(
     # )
 
     if lfp_correlation is None:
+        # the GUI's image covers the channels it was given: main bank only if the upper bank
+        # was continued here
+        n_img = 384 if upper_bank_continued else len(smoothed)
         ax1.imshow(
             np.flipud(correlation_plot_data),
             # correlation_plot_data,
             extent = [
                 0,
-                len(smoothed) * MICRONS_PER_PIXEL,
-                0,
+                n_img * MICRONS_PER_PIXEL,
+                (len(smoothed) - n_img) * MICRONS_PER_PIXEL,
                 len(smoothed) * MICRONS_PER_PIXEL
             ],
             # extent=[
@@ -1305,9 +1328,18 @@ def _plot_ephys_noise_with_unit_density_areas(
     ax2.spines["left"].set_visible(False)
 
 
-    ax3.set_title(
-        f"CCF aligned with unit density (blue) and raw ephys noise (black/red)\n{probe} | {_insertion_type(session, probe)} insertion"
-    )
+    title = f"CCF aligned with unit density (blue) and raw ephys noise (black/red)\n{probe} | {_insertion_type(session, probe)} insertion"
+    if upper_bank_continued:
+        # boundary between main and upper bank
+        boundary_um = (main_positions_gui[383] - spacing / 2 - UNIT_DENSITY_OFFSET) * MICRONS_PER_PIXEL
+        for ax in (ax3, ax4):
+            ax.axhline(boundary_um, c="m", ls="--", lw=1)
+        ax3.text(0.02, boundary_um, "upper bank (not in alignment)", color="m", fontsize=7,
+                 va="bottom", transform=ax3.get_yaxis_transform())
+        for ax in (ax1, ax2):
+            ax.axhline((len(smoothed) - 384) * MICRONS_PER_PIXEL, c="m", ls="--", lw=1)
+        title += "\nupper bank: aligned with main bank only - spacing continued from the top alignment segment"
+    ax3.set_title(title)
 
     return fig
 

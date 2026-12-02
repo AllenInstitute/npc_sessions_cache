@@ -1537,7 +1537,7 @@ def _plot_ibl_aligned_ephys(
 
     # unit density per row of channels (2 channels per row)
     units = session.units[:]
-    if len(alignment.channel_numbers) > NUM_CHANNELS and session.is_surface_channels:
+    if len(alignment.channel_numbers) > NUM_CHANNELS and _has_surface_channels(session, probe):
         # deep insertion: the alignment includes the upper bank (channels 384-767), recorded
         # in the surface recording, whose units' peak channels are already offset by 384
         try:

@@ -78,48 +78,77 @@ def plot_microphone_response(
     ax.hist(volume_deltas * MIC_BIT_VOLTS * 1000, bins=10, orientation='horizontal', color='k')
     # ax = plt.gca()
     ax.set(xlabel="trials")
-    fig.suptitle(f"mic response for aud stim trials in task\n{session.id}")
+    fig.suptitle(f"speaker signal (NI-DAQ ch1) response for aud stim trials in task\n{session.id}")
     return fig
 
 def plot_audio_waveforms(
     session: npc_sessions.DynamicRoutingSession,
     target_stim: bool = True,
+    trials_per_block: int = 5,
 ) -> plt.Figure | None:
-    """Plot a selection of audio waveforms aligned to stim start times. Default is
-    one per block"""
+    """Speaker signal (PXI NI-DAQ ch1: the analog signal driving the speaker, not
+    the mic) around aud stim start times: up to `trials_per_block` trials per block,
+    evenly spaced through the block, overlaid in different colors."""
     if not (session.is_task and session.is_sync):
         return None
     aud_trials = session.trials[:].query(f"is_aud_{'' if target_stim else 'non'}target")
     if aud_trials.empty:
         # e.g. single vis-rewarded block: no aud stim is labelled as a target
         return None
-    start_times = np.array([trials.iloc[0]['stim_start_time'] for _, trials in aud_trials.groupby("block_index")])
+    blocks = sorted(aud_trials["block_index"].unique())
+    selected = []
+    for block in blocks:
+        b = aud_trials[aud_trials["block_index"] == block]
+        n = max(trials_per_block, 12 // len(blocks))  # more trials if few blocks
+        idx = np.unique(np.linspace(0, len(b) - 1, min(n, len(b))).astype(int))
+        selected.append(b.iloc[idx])
     front_padding = .02 # sec
-    waveforms = get_audio_waveforms(
+    all_start_times = np.concatenate([b["stim_start_time"].to_numpy() for b in selected])
+    all_waveforms = get_audio_waveforms(
         session=session,
-        start_times_on_sync=start_times - front_padding,
+        start_times_on_sync=all_start_times - front_padding,
         duration_sec=front_padding + .12,
         resampling_factor=None,
     )
-    fig, axes = plt.subplots(len(start_times), 1,  sharex=True, sharey=True)
+    fig, axes = plt.subplots(len(blocks), 1, sharex=True, sharey=True)
     if isinstance(axes, plt.Axes):
         axes = [axes]
-    for idx, (ax, waveform) in enumerate(zip(axes, waveforms)):
+    i = 0
+    colors = plt.get_cmap("viridis")
+    peaks = [np.ptp(w.samples) / 2 * MIC_BIT_VOLTS * 1000 for w in all_waveforms if w is not None]
+    for idx, (ax, block, b) in enumerate(zip(axes, blocks, selected)):
         ax: plt.Axes
+        waveforms = all_waveforms[i : i + len(b)]
+        i += len(b)
         ax.axvline(0, c='grey', ls='--')
-        ax.set_title(f"block {aud_trials['block_index'].unique()[idx]}")
+        ax.set_title(f"block {block}: trials {', '.join(str(t) for t in b['trial_index'])}", fontsize=8)
         ax.spines['top'].set_visible(False)
         ax.spines['right'].set_visible(False)
         ax.spines['left'].set_visible(False)
-        if waveform is not None:
-            ax.plot(waveform.timestamps - front_padding, (waveform.samples - np.nanmedian(waveform.samples)) * MIC_BIT_VOLTS * 1000, lw=.1, c='k')
-            if idx == len(axes) // 2:
-                ax.set_ylabel('median-subtracted voltage (mV)')
-        else:
-            ax.text(0, 0, "no mic data in requested range", fontsize=8)
+        n_missing = 0
+        for j, waveform in enumerate(waveforms):
+            if waveform is None:
+                n_missing += 1
+                continue
+            ax.plot(
+                waveform.timestamps - front_padding,
+                (waveform.samples - np.nanmedian(waveform.samples)) * MIC_BIT_VOLTS * 1000,
+                lw=.1, c=colors(j / max(1, len(b) - 1)), alpha=.7,
+            )
+        if n_missing:
+            ax.text(0, 0, f"no NI-DAQ data for {n_missing}/{len(b)} trials", fontsize=8)
+        if idx == len(axes) // 2:
+            ax.set_ylabel('median-subtracted voltage (mV)')
+    if peaks:
+        # robust y-limits: a single loud/clipped trial shouldn't flatten the others
+        ylim = 1.5 * float(np.median(peaks))
+        ax.set_ylim(-ylim, ylim)
+        if max(peaks) > ylim:
+            fig.text(0.01, 0.01, f"y-axis clipped: max amplitude {max(peaks):.0f} mV", fontsize=7, color="r")
     ax.set_xlabel("time from 'stim start time' in trials table (s)")
-    fig.suptitle(f"mic rec of {'' if target_stim else 'non'}target waveforms in task\n{session.id}")
-    fig.set_figheight(1.2 * len(start_times))
+    fig.suptitle(f"speaker signal (NI-DAQ ch1) for {'' if target_stim else 'non'}target aud stim in task\n{session.id}")
+    fig.set_figheight(max(3, 1.2 * len(blocks) + .8))
+    fig.tight_layout()
     return fig
     
     

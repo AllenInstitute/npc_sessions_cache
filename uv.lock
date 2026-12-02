@@ -2261,7 +2261,7 @@ wheels = [
 
 [[package]]
 name = "npc-samstim"
-version = "0.1.19"
+version = "0.1.20"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dynamicroutingtask" },
@@ -2270,9 +2270,9 @@ dependencies = [
     { name = "npc-sync" },
     { name = "numba" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/82/07/653be1588c8b244d8282db2aa077b32d3aac5a019c44c9b1c20350ca721a/npc_samstim-0.1.19.tar.gz", hash = "sha256:e16774eba9f7e7628a98f0b0336cfc4965b3df19c34092e90b050a8123b2460d", size = 33757, upload-time = "2026-11-20T02:33:48.379Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e9/99/07b9bc14c63c30220de0c4a21084ac6bf4f03f16899e800dd7d7e0d3c72f/npc_samstim-0.1.20.tar.gz", hash = "sha256:930893476e113e4420f4f27e99551af97f49668db4d7bef574aa9e1ab1095249", size = 33935, upload-time = "2026-12-02T22:20:43.201Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/28/dec9dfbc82df31e108378f0ddfaed119633dba73061014d4f99846528d61/npc_samstim-0.1.19-py3-none-any.whl", hash = "sha256:aea9305c5bf95d552f0209fedeed55c57c93781a922ca2f61621d0a99d1b0f65", size = 27801, upload-time = "2026-11-20T02:33:47.512Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/48/3078268f0105f16f42e07fd11b81eb1ef4fd2fadd2e51de28cb42656a02c/npc_samstim-0.1.20-py3-none-any.whl", hash = "sha256:ba7b1e2587318b86b63334a65785f01aaee31cef83a8130452e4008b6ff2d51a", size = 27956, upload-time = "2026-12-02T22:20:42.409Z" },
 ]
 
 [[package]]
@@ -2360,7 +2360,7 @@ requires-dist = [
     { name = "npc-ephys", specifier = ">=0.1.55" },
     { name = "npc-lims", specifier = ">=0.1.204" },
     { name = "npc-mvr", specifier = ">=0.1.21" },
-    { name = "npc-samstim", specifier = ">=0.1.19" },
+    { name = "npc-samstim", specifier = ">=0.1.20" },
     { name = "npc-sessions", git = "https://github.com/AllenInstitute/npc_sessions" },
     { name = "npc-stim", specifier = ">=0.1.31" },
     { name = "npc-sync", specifier = ">=0.3.11" },

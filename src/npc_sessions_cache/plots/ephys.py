@@ -1538,6 +1538,13 @@ def _plot_ibl_aligned_ephys(
 
     # unit density per row of channels (2 channels per row)
     units = session.units[:]
+    if len(alignment.channel_numbers) > NUM_CHANNELS and session.is_surface_channels:
+        # deep insertion: the alignment includes the upper bank (channels 384-767), recorded
+        # in the surface recording, whose units' peak channels are already offset by 384
+        try:
+            units = pd.concat((units, session.surface_recording.units[:]), axis=0)
+        except Exception as exc:
+            logger.warning(f"{session.id} {probe}: no surface recording units: {exc!r}")
     units = units[(units["electrode_group_name"] == probe) & (units["decoder_label"] != "noise")]
     counts = units["peak_channel"].value_counts()
     unit_counts = np.array([counts.get(c, 0) for c in alignment.channel_numbers])

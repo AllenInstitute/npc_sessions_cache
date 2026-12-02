@@ -1064,8 +1064,10 @@ def _plot_ephys_noise_with_unit_density_areas(
     y_positions_gui = [point[1] for point in unit_density_points_gui]
 
     # The alignment GUI may or may not include surface channels (384-767) independently of
-    # whether this probe was recorded at surface channels: follow the GUI's channel count
-    use_surface = session.is_surface_channels and len(y_positions_gui) > 384
+    # whether this probe was recorded at surface channels: use them only if both have them.
+    # Probes skipped in the surface recording (e.g. the bank didn't switch, so it recorded
+    # the tip bank again: 699847_2024-04-16 probeB) are plotted without surface channels
+    use_surface = _has_surface_channels(session, probe) and len(y_positions_gui) > 384
     num_channels = 384 * 2 if use_surface else 384
     if lfp_correlation is not None and lfp_correlation.shape[0] > num_channels:
         # main block is bottom-left in `_get_lfp_corr_surface_with_main`
@@ -1310,19 +1312,16 @@ def _plot_ephys_noise_with_unit_density_areas(
     return fig
 
 
+def _has_surface_channels(session: npc_sessions.DynamicRoutingSession, probe: str) -> bool:
+    """The probe has a usable surface channel recording (not skipped by npc_sessions, e.g.
+    because its channel bank didn't switch)"""
+    if not session.is_surface_channels:
+        return False
+    return npc_session.ProbeRecord(probe) in session.probe_letters_with_surface_channel_recording
+
+
 def _insertion_type(session: npc_sessions.DynamicRoutingSession, probe: str) -> str:
-    if "deep_insertions" not in session.keywords:
-        return "regular"
-    kw = next(
-        (kw for kw in session.keywords if "deep_insertion_probe_letters" in kw), None
-    )
-    if kw is not None:
-        deep_probes = kw.split("=")[-1]
-    else:  # keyword no longer added by npc_sessions
-        deep_probes = "".join(
-            sorted(set("ABCDEF") - set(session.surface_recording.probe_letters_to_skip or ""))
-        )
-    return "deep" if npc_session.ProbeRecord(probe) in deep_probes else "regular"
+    return "deep" if _has_surface_channels(session, probe) else "regular"
 
 
 IBL_HISTOLOGY_IMAGE = "Ex_488_Em_525.nrrd"
@@ -1903,7 +1902,7 @@ def plot_ccf_aligned_ephys(
             logger.warning(f"{session.id}: no {TASK_NAME_FOR_LFP_CORRELATION} epoch - using alignment GUI correlation")
             return None
         lfp_correlation = get_lfp_correlation(raw_lfp_probe=raw_lfp[probe], epochs=epochs, task_name=TASK_NAME_FOR_LFP_CORRELATION)
-        if session.is_surface_channels:
+        if _has_surface_channels(session, probe):
             lfp_correlation = _get_lfp_corr_surface_with_main(session, probe, lfp_correlation)
         return lfp_correlation
 

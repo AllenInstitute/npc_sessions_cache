@@ -98,7 +98,7 @@ MEANING = {
     STIM_FILE_ONLY: "PsychoPy timestamp off; vsync and display agree",
     INTERPOLATED: "sync edge reconstructed by a sync patch",
     CONSTANT_LAG: "diode flip not assignable: vsync + median latency",
-    UNMEASURED_LATE_VSYNC: "box-N frame between toggles placed from a late vsync",
+    UNMEASURED_LATE_VSYNC: "box-N frame between toggles placed from a late vsync (npc_stim frame_source 3)",
     UNSUPPORTED: "display time not explained by the frame's sync edges",
 }
 COLORS = {
@@ -174,6 +174,7 @@ def classify_display_frames(
     lat_local = _running_median(lat, LATENCY_WINDOW)
     r = (lat - lat_local) / R
     measured = src == 0
+    unmeasured_ok = (src == 0) | (src == 3)  # 3: npc_stim's own "ambiguous" flag (unmeasured, late vsync)
     if box > 1:
         measured &= np.arange(n) % box == 0
 
@@ -184,7 +185,7 @@ def classify_display_frames(
         # flip() may have returned a refresh or more late: an unmeasured frame placed from its
         # falling edge may have been on screen a refresh (or more) earlier
         long_pulse = pulse > LATE_VSYNC_PULSE * R
-        unmeasured_late = ~measured & long_pulse & (r > -0.5) & (src == 0)
+        unmeasured_late = ~measured & long_pulse & (r > -0.5) & unmeasured_ok
         cls[late_return] = LATE_RETURN
         cls[unmeasured_late] = UNMEASURED_LATE_VSYNC
         cls[(np.abs(r) >= 0.5) & ~late_return] = UNSUPPORTED

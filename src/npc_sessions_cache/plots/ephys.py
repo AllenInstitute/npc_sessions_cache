@@ -1014,12 +1014,22 @@ def _plot_ephys_noise_with_unit_density_areas(
         / f"Probe_{probe[-1]}{session.info.experiment_day}_anchors.pickle"
     )
 
-    correlation_plot_path = (
+    # the GUI's spike-correlation image: `_corr_full` (whole session) is missing for some
+    # probes (e.g. 644866_2023-02-08 B-D,F; 674562_2023-10-02 B-F), which have only `_corr`
+    # and `_corr_task` - use the first available. Only needed if no LFP correlation is given
+    correlation_plot_dir = (
         upath.UPath(
             "s3://aind-scratch-data/arjun.sridhar/tissuecyte_cloud_processed/correlation_plots"
         )
         / f"{session.info.subject}"
-        / f"{probe[-1]}{session.info.experiment_day}_corr_full.pickle"
+    )
+    correlation_plot_path = next(
+        (
+            path
+            for suffix in ("corr_full", "corr", "corr_task")
+            if (path := correlation_plot_dir / f"{probe[-1]}{session.info.experiment_day}_{suffix}.pickle").exists()
+        ),
+        None,
     )
 
     ccfAreas_path = (
@@ -1040,7 +1050,7 @@ def _plot_ephys_noise_with_unit_density_areas(
             f"No alignments for session {session.id} and probe {probe}"
         )
 
-    if not correlation_plot_path.exists():
+    if lfp_correlation is None and correlation_plot_path is None:
         raise FileNotFoundError(
             f"No correlation plot for session {session.id} and probe {probe}"
         )
@@ -1057,7 +1067,11 @@ def _plot_ephys_noise_with_unit_density_areas(
         slice_image = np.array(brightened_image)
 
     # read data - pickle file is poor but such is life
-    correlation_plot_data = pd.read_pickle(io.BytesIO(correlation_plot_path.read_bytes()))["img"]
+    correlation_plot_data = (
+        pd.read_pickle(io.BytesIO(correlation_plot_path.read_bytes()))["img"]
+        if lfp_correlation is None
+        else None
+    )
     anchors = pd.read_pickle(io.BytesIO(anchors_path.read_bytes()))
     unit_density_points_gui = np.array(anchors[0])
     ccfAreas = pd.read_pickle(io.BytesIO(ccfAreas_path.read_bytes()))

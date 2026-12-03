@@ -1328,7 +1328,7 @@ def _plot_ephys_noise_with_unit_density_areas(
     ax2.spines["left"].set_visible(False)
 
 
-    title = f"CCF aligned with unit density (blue) and raw ephys noise (black/red)\n{probe} | {_insertion_type(session, probe)} insertion"
+    title = f"CCF aligned with unit density (blue) and raw ephys noise (black/red)\n{probe} | {_insertion_type(session, probe)}"
     if upper_bank_continued:
         # boundary between main and upper bank
         boundary_um = (main_positions_gui[383] - spacing / 2 - UNIT_DENSITY_OFFSET) * MICRONS_PER_PIXEL
@@ -1352,8 +1352,28 @@ def _has_surface_channels(session: npc_sessions.DynamicRoutingSession, probe: st
     return npc_session.ProbeRecord(probe) in session.probe_letters_with_surface_channel_recording
 
 
+def _surface_recording_skipped(session: npc_sessions.DynamicRoutingSession, probe: str) -> bool:
+    """The probe was recorded at surface channels, but the surface recording is skipped via
+    tracked_sessions.yaml `surface_recording_probe_letters_to_skip` (probe not inserted deep, or
+    the bank didn't switch so it repeats the tip bank: 668755_2023-08-28 probeD)"""
+    if not session.is_surface_channels:
+        return False
+    letters = (
+        getattr(session, "surface_recording_probe_letters_to_skip", None)
+        or getattr(session, "_surface_recording_probe_letters_to_skip", None)
+        or ""
+    )
+    return npc_session.ProbeRecord(probe) in {npc_session.ProbeRecord(letter) for letter in letters}
+
+
 def _insertion_type(session: npc_sessions.DynamicRoutingSession, probe: str) -> str:
-    return "deep" if _has_surface_channels(session, probe) else "regular"
+    if _has_surface_channels(session, probe):
+        return "deep insertion"
+    if _surface_recording_skipped(session, probe):
+        # the skip list covers probes not inserted deep (nothing to record at the surface) and
+        # deep insertions whose bank didn't switch - the reason isn't available here
+        return "main bank only: surface recording skipped for this probe (not deep, or bank didn't switch)"
+    return "regular insertion"
 
 
 IBL_HISTOLOGY_IMAGE = "Ex_488_Em_525.nrrd"
@@ -1685,7 +1705,7 @@ def _plot_ibl_aligned_ephys(
     ax1.set_ylim(*y_lims)
     fig.suptitle(
         f"IBL-aligned CCF areas with unit density (blue) and AP noise (black) | anchors (red), brain surface from track picks (cyan)\n"
-        f"{session.id} {probe} | {_insertion_type(session, probe)} insertion | alignment saved {alignment.alignment_time}"
+        f"{session.id} {probe} | {_insertion_type(session, probe)} | alignment saved {alignment.alignment_time}"
     )
     return fig
 

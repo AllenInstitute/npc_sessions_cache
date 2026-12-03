@@ -129,7 +129,55 @@ def _get_component(
     return None
 
 
+def _get_nwb_container_names(component_name: str) -> tuple[str, ...]:
+    """Names of the NWB container(s) a cache component is made from."""
+    return {
+        "spike_times": ("units",),
+        "spike_amplitudes": ("units",),
+        "vis_rf_mapping": (npc_sessions.get_taskcontrol_intervals_table_name("VisRFMapping"),),
+        "aud_rf_mapping": (npc_sessions.get_taskcontrol_intervals_table_name("AudRFMapping"),),
+        "optotagging": (npc_sessions.get_taskcontrol_intervals_table_name("OptoTagging"),),
+        "lp_face_cam": ("lp_face_cam", "lp_face_camera", "lp_front_camera"),
+        "lp_side_cam": ("lp_side_cam", "lp_side_camera"),
+    }.get(component_name, (component_name,))
+
+
+def _get_nwb_container_exclusion_reason(
+    session: pynwb.NWBFile | npc_sessions.DynamicRoutingSession,
+    component_name: str,
+    component: object = None,
+) -> str | None:
+    """Reason a component is excluded from the session's NWB file by its
+    `excluded_nwb_containers` config, or None. (An NWBFile has them left out already.)"""
+    get_reason = getattr(session, "get_nwb_container_exclusion_reason", None)
+    if get_reason is None:
+        return None
+    names = list(_get_nwb_container_names(component_name))
+    if component is not None and isinstance(name := getattr(component, "name", None), str):
+        names.append(name)
+    return next((reason for name in names if (reason := get_reason(name))), None)
+
+
 def _get_nwb_component(
+    session: pynwb.NWBFile | npc_sessions.DynamicRoutingSession,
+    component_name: str,
+) -> pynwb.core.NWBContainer | pd.DataFrame | None:
+    """None if the component is excluded by the session's `excluded_nwb_containers`."""
+    if (reason := _get_nwb_container_exclusion_reason(session, component_name)) is not None:
+        logger.info(f"{session.session_id} {component_name} excluded: {reason}")
+        return None
+    component = _get_nwb_component_unfiltered(session, component_name)
+    if (
+        component is not None
+        and (reason := _get_nwb_container_exclusion_reason(session, component_name, component))
+        is not None
+    ):
+        logger.info(f"{session.session_id} {component_name} excluded: {reason}")
+        return None
+    return component
+
+
+def _get_nwb_component_unfiltered(
     session: pynwb.NWBFile | npc_sessions.DynamicRoutingSession,
     component_name: str,
 ) -> pynwb.core.NWBContainer | pd.DataFrame | None:

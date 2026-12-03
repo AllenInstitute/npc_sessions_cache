@@ -421,6 +421,9 @@ def write_all_components_to_cache(
     """
     logger.info(f"Writing all components to cache for {session.session_id}")
     version = version or npc_sessions.get_package_version()
+    if (validate := getattr(session, "validate_nwb_container_exclusions", None)) is not None:
+        # fail before writing anything if the session config has a typo
+        validate()
     for component_name in _CACHE_COMPONENTS:
         if _get_cache_file_suffix(component_name) == ".zarr":
             # zarr writes take too long: skipped for now

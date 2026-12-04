@@ -87,9 +87,9 @@ def plot_unit_metrics(
 ) -> tuple[plt.Figure, ...] | None:
     if not session.is_sorted:
         return None
-    units: pd.DataFrame = session.units[:].query("default_qc")
+    units: pd.DataFrame = session.units[:].query("is_qc_pass")
     if units.empty:
-        return f"{session.id}: no units pass default_qc"
+        return f"{session.id}: no units pass is_qc_pass"
 
     metrics = [
         "drift_ptp",
@@ -180,7 +180,7 @@ def plot_all_spike_histograms(
 ) -> tuple[plt.Figure, ...] | None:
     if not session.is_sorted:
         return None
-    session.units[:].query("default_qc")
+    session.units[:].query("is_qc_pass")
     figs: list[plt.Figure] = []
     for obj in session.all_spike_histograms.children:
         if probe_letter is not None and npc_session.ProbeRecord(

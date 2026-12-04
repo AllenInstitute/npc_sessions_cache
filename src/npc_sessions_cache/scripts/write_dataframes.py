@@ -94,7 +94,7 @@ def write_all_ephys_session_dfs(**session_kwargs) -> None:
                 if attr == "units":
                     write_df(
                         S3_DATAFRAME_REPO / ATTR_TO_DIR[attr] / f"{session_id}.pkl",
-                        df.query("default_qc"),
+                        df.query("is_qc_pass"),
                         append=False,
                     )
                     print(f"wrote {session_id} {attr} df")

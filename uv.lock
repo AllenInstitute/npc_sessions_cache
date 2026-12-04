@@ -2289,8 +2289,8 @@ wheels = [
 
 [[package]]
 name = "npc-sessions"
-version = "0.0.303"
-source = { git = "https://github.com/AllenInstitute/npc_sessions#dcc6e24d577e62d30d57239ec68122b265573294" }
+version = "0.0.304"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aind-session" },
     { name = "dynamicroutingtask" },
@@ -2314,6 +2314,10 @@ dependencies = [
     { name = "rich" },
     { name = "scipy" },
     { name = "tables" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d7/ba/4f411fa98a855e7f7373ae31e2ddc0ed84e37a27cf21aa12b99d995fa5e4/npc_sessions-0.0.304.tar.gz", hash = "sha256:aa8d857f7f0d18eaf80a3e20113271e33e65c313f7b5f73a5d96542bdbf0d21e", size = 196467, upload-time = "2026-12-04T04:44:19.647Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/79/a8/1a6a2c86a9d715545b2644b799c94921393dee850fa49b00ab1065701f26/npc_sessions-0.0.304-py3-none-any.whl", hash = "sha256:b95fea5ce9f22abd1015ae81a56529038e7a2f3e39cfd40f81b39a7c963ea25b", size = 172233, upload-time = "2026-12-04T04:44:18.317Z" },
 ]
 
 [[package]]
@@ -2361,7 +2365,7 @@ requires-dist = [
     { name = "npc-lims", specifier = ">=0.1.208" },
     { name = "npc-mvr", specifier = ">=0.1.23" },
     { name = "npc-samstim", specifier = ">=0.1.20" },
-    { name = "npc-sessions", git = "https://github.com/AllenInstitute/npc_sessions" },
+    { name = "npc-sessions", specifier = "==0.0.304" },
     { name = "npc-stim", specifier = ">=0.1.40" },
     { name = "npc-sync", specifier = ">=0.3.11" },
     { name = "polars", specifier = ">=1.9.0,<2.0" },

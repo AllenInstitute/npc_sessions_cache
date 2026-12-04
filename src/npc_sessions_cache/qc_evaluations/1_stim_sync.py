@@ -13,6 +13,7 @@ from npc_sessions_cache.plots.display_qc import (
     plot_constant_lag_display_times,
     plot_quartile_visual_latency,
 )
+from npc_sessions_cache.plots.probe_latency import plot_task_probe_latency_over_time
 from npc_sessions_cache.plots.display_discrepancies import plot_task_display_discrepancies
 from npc_sessions_cache.plots.stim_frame_timing import plot_task_stim_frame_timing
 
@@ -39,6 +40,16 @@ instructions = {
     - json `review` is True if the visual range is > 8 ms, or > 10% of task stims are shifted by > 8 ms while the auditory latency is stable
     - blocks with few responsive units (< 10) have noisy per-stim shifts: go by the quarterly latencies
     - green/grey dashed lines (right axis): evoked and baseline rate of the visual units per quarter, relative to Q1. A timing error shifts the latency without changing the rates; a change of state (arousal, running, engagement) changes the rates, and the half-max latency with them (weaker responses peak later). In a photodiode block that passes the long-frame alignment, a latency change of < 1 frame that goes with a rate change and a stable auditory latency is not a timing error
+    """,
+    plot_task_probe_latency_over_time: """
+    - sorted sessions with a task block: response onset shift per bin of ~30 stims, per probe (rows) and modality (blue vis, orange aud), plus the common shift over probes ('all probes', median) and each probe's evoked rate (bottom)
+    - every probe should be flat within the dotted lines (+-8.3 ms, half a refresh); dashed lines (vs the common shift) are what's flagged
+    - step on ONE probe in BOTH modalities (from one bin on, persisting): that probe's ephys timing, e.g. an undetected sample drop - check purple dotted lines (detected drops on that probe) and the barcode residual plot: fail the probe if confirmed
+    - step on ALL probes, visual only (row 'all probes'), ~17 or ~33 ms: late display times - compare with quartile_visual_latency
+    - step on all probes in both modalities: sync/session timing - check replayed sync spans (red bands)
+    - gradual drift on all probes that goes with a change in evoked rate (bottom), often at context-block boundaries (dash-dot): the animal's state, not timing
+    - json `review` is True for any step >= 8 ms persisting over >= 2 bins (on a probe vs the common shift, or in the common shift); `events` gives an interpretation of each; review, not fail
+    - probes with < 5 responsive units are 'untestable' (short rows); with only 2 probes tested, a step on one shows on both
     """,
     plot_task_display_discrepancies: """
     - one figure per task block: every frame where the photodiode display time disagrees with its vsync or the stim file, the known cause, and the alignment risk (table at the top; json `verdict`, `reasons`)

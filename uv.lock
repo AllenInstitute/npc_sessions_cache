@@ -56,7 +56,7 @@ docdb = [
 
 [[package]]
 name = "aind-session"
-version = "0.3.27"
+version = "0.3.28"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aind-codeocean-pipeline-monitor" },
@@ -66,9 +66,9 @@ dependencies = [
     { name = "npc-session" },
     { name = "tzdata" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1d/0e/3cd1a0af36459ceec2bba594844bcfdb437f6deb02bcb9152f61417fdc50/aind_session-0.3.27.tar.gz", hash = "sha256:1c3eac13649d37c1c06175e9b778c85ca7d8c3ac248fc43abb6ab3168a0df341", size = 47538, upload-time = "2026-10-15T20:11:53.687Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/bd/965e09bfa4dc6b555b681456f78acfe1a60d30c1fea9bef885f0eee338f2/aind_session-0.3.28.tar.gz", hash = "sha256:f87c46738918fec8035cd6046dfb6f8b89c02717453aaa04436300cf54259cff", size = 48587, upload-time = "2026-12-04T23:30:06.736Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7c/20/62fafb869e3888907d0a43105392b63097852858e2f3e08ecee78e56ba71/aind_session-0.3.27-py3-none-any.whl", hash = "sha256:c63daaf6525b732d1462d425166d8fafd839d817641a83ab869d854ae323f2fe", size = 50282, upload-time = "2026-10-15T20:11:52.647Z" },
+    { url = "https://files.pythonhosted.org/packages/b2/a8/67ab7ef511d2d2b051588a7e07b796688742a98762d863b83dfe2ed62124/aind_session-0.3.28-py3-none-any.whl", hash = "sha256:3f971291a3efac083971174f4355838f40140864f161551bfdfd782f9c36f718", size = 51242, upload-time = "2026-12-04T23:30:05.666Z" },
 ]
 
 [[package]]
@@ -2289,7 +2289,7 @@ wheels = [
 
 [[package]]
 name = "npc-sessions"
-version = "0.0.304"
+version = "0.0.305"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aind-session" },
@@ -2315,9 +2315,9 @@ dependencies = [
     { name = "scipy" },
     { name = "tables" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d7/ba/4f411fa98a855e7f7373ae31e2ddc0ed84e37a27cf21aa12b99d995fa5e4/npc_sessions-0.0.304.tar.gz", hash = "sha256:aa8d857f7f0d18eaf80a3e20113271e33e65c313f7b5f73a5d96542bdbf0d21e", size = 196467, upload-time = "2026-12-04T04:44:19.647Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6b/7c/6363b7a87b6d9abdbb7d7389dd2a5a320a9716e21f48795e2eed893979eb/npc_sessions-0.0.305.tar.gz", hash = "sha256:a99e946daabe4c468699798f162044d8b35ef8c2c8d4760e58301b7a31955a1d", size = 198886, upload-time = "2026-12-05T00:40:18.149Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/79/a8/1a6a2c86a9d715545b2644b799c94921393dee850fa49b00ab1065701f26/npc_sessions-0.0.304-py3-none-any.whl", hash = "sha256:b95fea5ce9f22abd1015ae81a56529038e7a2f3e39cfd40f81b39a7c963ea25b", size = 172233, upload-time = "2026-12-04T04:44:18.317Z" },
+    { url = "https://files.pythonhosted.org/packages/07/88/569d36d4456fb105eae8c0b74dc9fbae1023de79ddb6c7d32522fd267ed6/npc_sessions-0.0.305-py3-none-any.whl", hash = "sha256:75930d1c590fd627ea5a132c5239110dcb4c040824946bdcb24dc0ca8dfb1a18", size = 174467, upload-time = "2026-12-05T00:40:16.754Z" },
 ]
 
 [[package]]
@@ -2365,7 +2365,7 @@ requires-dist = [
     { name = "npc-lims", specifier = ">=0.1.208" },
     { name = "npc-mvr", specifier = ">=0.1.23" },
     { name = "npc-samstim", specifier = ">=0.1.20" },
-    { name = "npc-sessions", specifier = "==0.0.304" },
+    { name = "npc-sessions", specifier = "==0.0.305" },
     { name = "npc-stim", specifier = ">=0.1.40" },
     { name = "npc-sync", specifier = ">=0.3.11" },
     { name = "polars", specifier = ">=1.9.0,<2.0" },
